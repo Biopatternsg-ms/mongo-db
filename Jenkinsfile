@@ -8,8 +8,8 @@ pipeline {
     stages {
         stage('Prepare Network') {
             steps {
-                echo "Verifing network"
-                sh "docker network create ${NETWORK_NAME} || true"
+                echo "Verifying network ${NETWORK_NAME}"
+                sh "docker network inspect ${NETWORK_NAME} >/dev/null 2>&1 || docker network create ${NETWORK_NAME}"
             }
         }
 
@@ -17,19 +17,24 @@ pipeline {
             steps {
                 withCredentials([
                     usernamePassword(
-                        credentialsId: '06a41492-8765-49c4-91f6-b759260140f0', 
+                        credentialsId: '06a41492-8765-49c4-91f6-b759260140f0',
                         usernameVariable: 'MONGO_USER',
                         passwordVariable: 'MONGO_PASSWORD'
                     )
                 ]) {
-                    echo 'Starting the MongoDB container and the internal network'
-                    sh 'docker compose up -d'
+                    echo 'Validating docker compose configuration'
+                    sh 'docker compose config -q'
+                    echo 'Starting the MongoDB container and waiting for healthy status'
+                    sh 'docker compose up -d --wait --wait-timeout 60'
                 }
             }
         }
     }
-    
+
+    post {
+        failure {
+            echo 'MongoDB deployment failed — recent container logs:'
+            sh 'docker compose logs --tail=50 || true'
+        }
+    }
 }
-
-
-
